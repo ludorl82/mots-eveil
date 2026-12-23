@@ -41,6 +41,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -917,6 +918,12 @@ class Ecouteur:
 
         self.Features = MicroWakeWordFeatures
         self.modele = MicroWakeWord.from_config(Path(json_modele))
+        # pymicro-wakeword rend la moyenne des sliding_window_size dernières
+        # sorties. sommes() applique déjà la fenêtre : on ne garde ici que la
+        # dernière sortie, sinon le son est lissé deux fois et les pointes
+        # brèves, qui déclenchent bien l'appareil, disparaissent de la mesure.
+        self.modele.sliding_window_size = 1
+        self.modele._probabilities = deque(maxlen=1)
 
     def octets(self, son):
         pcm = (np.clip(son, -1, 1) * 32767).astype(np.int16).tobytes()
@@ -1067,6 +1074,12 @@ def pct(n, total):
     return f"{100 * n / total:.0f} %" if total else "—"
 
 
+def entendus(rates):
+    """« 88 % (264/300) » : la part ENTENDUE, à partir de (ratés, total)."""
+    n, total = rates
+    return f"{pct(total - n, total)} ({total - n}/{total})"
+
+
 def ligne_resume(nom, r):
     rates = " · ".join(f"{g} {pct(n, t)} ({n}/{t})" for g, (n, t) in sorted(r["rates"].items()))
     fa = "—" if r["fa_h"] is None else f"{r['fa_h']:.2f}"
@@ -1126,12 +1139,16 @@ def rapport_public_md(mot, fiche, version, synth, comptes, seuils, neuf, heures_
         "| Mesure | Résultat |",
         "|---|---|",
         f"| Fenêtre glissante / cran choisi | {seuils['fenetre']} sorties / {seuils['principal']} (seuil {seuil_du_cran(seuils['principal']):.3f}) |",
-        f"| Voix de synthèse gardées de côté, entendues | {pct(*neuf['rates']['synthèse'])} |" if "synthèse" in neuf["rates"] else "| Voix de synthèse gardées de côté | — |",
+        f"| Voix de synthèse gardées de côté, entendues | {entendus(neuf['rates']['synthèse'])} |" if "synthèse" in neuf["rates"] else "| Voix de synthèse gardées de côté | — |",
         f"| Fausses détections par heure (son long libre) | {'—' if neuf['fa_h'] is None else format(neuf['fa_h'], '.2f')} |",
         f"| Heures de son long mesurées | {seuils['heures']:.2f} h ({', '.join(f'{g} {h:.2f} h' for g, (_, h) in neuf['longs'].items())}) |",
         f"| Phrases proches qui déclenchent | {neuf['proches'][0]}/{neuf['proches'][1]} |",
         "",
     ]
+    n_rates, n_total = neuf["rates"].get("synthèse", (0, 0))
+    if n_rates * 2 > n_total:
+        lignes += [f"**Le modèle rate plus de la moitié des voix gardées de côté** ({n_rates}/{n_total}) : peu de fausses "
+                   "détections ne veut rien dire s'il ne réagit presque jamais. Ne pas l'installer.", ""]
     if neuf["fa_h"] is not None and neuf["fa_h"] > cible:
         lignes += [f"**La cible n'est PAS tenue** : {neuf['fa_h']:.2f} fausse détection par heure, même au cran le plus "
                    f"prudent ({cible} visée). Ne pas installer ce modèle tel quel : plus de négatifs libres, ou une "

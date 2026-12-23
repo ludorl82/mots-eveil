@@ -1,5 +1,9 @@
 # Hé Cumulus — modèle de mot d'éveil, entraînement 20261112-2345
 
+> **Corrigé le 2026-12-23.** L'évaluation d'origine lissait le son deux fois. Remesuré comme l'appareil, sur un jeu
+> de test commun aux trois essais : 17 % des voix entendues, 0,71 fausses détections par heure, 5/133 phrases proches.
+> **Modèle inutilisable.** Le reste de ce rapport garde les chiffres d'origine.
+
 **Lis ceci d'abord.** Ce modèle a été entraîné **uniquement sur des voix de synthèse** et des données libres, sans une seule vraie voix humaine disant le mot. Les chiffres ci-dessous ne disent donc PAS comment il se comporte avec ta voix, ta pièce et ton micro : teste-le chez toi, et garde l'ancien réglage sous la main.
 
 ## Ce qui est mesuré
@@ -9,7 +13,7 @@ Cible : **0.5 fausse détection par heure** au plus, mesurée sur du son long LI
 | Mesure | Résultat |
 |---|---|
 | Fenêtre glissante / cran choisi | 10 sorties / 239 (seuil 0.937) |
-| Voix de synthèse gardées de côté, entendues | 88 % |
+| Voix de synthèse gardées de côté, entendues | 12 % (37/300) (corrigé : 88 % était le taux de ratés) |
 | Fausses détections par heure (son long libre) | 0.39 |
 | Heures de son long mesurées | 31.00 h (fond_libre 2.86 h, parole_fr 20.14 h, parole_cv 8.00 h) |
 | Phrases proches qui déclenchent | 3/133 |
@@ -50,9 +54,8 @@ Cible : **0.5 fausse détection par heure** au plus, mesurée sur du son long LI
 | | Essai 1 | Essai 2 (libre améliorée) | Essai 3 (essai 2 + Google fr-CA) |
 |---|---|---|---|
 | Fausses détections / h | 2.00 | **0.39** | 0.68 |
-| Voix de synthèse gardées entendues | 65 % | 88 % | 72 % |
+| Voix de synthèse gardées entendues (corrigé) | 35 % | 12 % | 28 % |
 | Phrases proches qui déclenchent | 17/133 | 3/133 | 7/192 |
 | Heures de son long mesurées | 22.5 | 31.0 | 31.0 |
-| Cible 0.5 / h | non | **oui** | non |
+| Cible 0.5 / h | non | non, une fois remesuré | non |
 
-Réserve : la cible est tenue sur du son libre (parole lue + bruits), pas sur une vraie maison.

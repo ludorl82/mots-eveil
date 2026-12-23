@@ -1,4 +1,8 @@
 > Essai à la main du 2026-11-12 (une carte graphique, 1 variante, 0,30 h-GPU), rapport tel que produit par
+
+> **Corrigé le 2026-12-23.** L'évaluation d'origine lissait le son deux fois. Remesuré comme l'appareil, sur un jeu
+> de test commun aux trois essais : 51 % des voix entendues, 7,77 fausses détections par heure, 38/133 phrases proches.
+> **Modèle inutilisable.** Le reste de ce rapport garde les chiffres d'origine.
 > la version du commit précédent. Son avertissement « pas assez d'heures » est en réalité
 > « cible NON tenue » (2,00 > 0,5) : corrigé depuis dans `rapport_public_md`.
 
@@ -13,7 +17,7 @@ Cible : **0.5 fausse détection par heure** au plus, mesurée sur du son long LI
 | Mesure | Résultat |
 |---|---|
 | Fenêtre glissante / cran choisi | 5 sorties / 254 (seuil 0.996) |
-| Voix de synthèse gardées de côté, entendues | 65 % |
+| Voix de synthèse gardées de côté, entendues | 35 % (105/300) (corrigé : 65 % était le taux de ratés) |
 | Fausses détections par heure (son long libre) | 2.00 |
 | Heures de son long mesurées | 22.50 h (fond_libre 2.36 h, parole_fr 20.14 h) |
 | Phrases proches qui déclenchent | 17/133 |
