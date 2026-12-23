@@ -90,28 +90,34 @@ fichier de ces jeux : il les télécharge à l'exécution depuis leur source.
 
 ## Ce que les essais ont donné
 
-Trois essais sur le même mot « Hé Cumulus », une carte graphique, avec les
-rapports tels que produits dans [`rapports/`](rapports/) :
+**Aucun des trois modèles d'essai n'est utilisable.** Trois essais sur le même
+mot « Hé Cumulus », remesurés le 2026-12-23 avec l'évaluation corrigée, tous
+sur le même jeu de test (31 h de son long, 300 prises de synthèse Piper) :
 
-| | Essai 1 | Essai 2 (libre améliorée) | Essai 3 (essai 2 + Google fr-CA) |
+| | Essai 1 | Essai 2 (plus de négatifs libres) | Essai 3 (essai 2 + Google fr-CA) |
 |---|---|---|---|
-| Fausses détections / h (son long libre) | 2,00 | **0,39** | 0,68 |
-| Voix de synthèse gardées de côté, entendues | 65 % | 88 % | 72 % |
-| Phrases proches qui déclenchent | 17/133 | 3/133 | 7/192 |
-| Heures de son long mesurées | 22,5 | 31,0 | 31,0 |
-| Cible 0,5 / h | non | **oui** | non |
+| Voix de synthèse gardées de côté, entendues | 51 % | **17 %** | 21 % |
+| Fausses détections / h (son long libre) | 7,77 | 0,71 | 1,45 |
+| dont Common Voice (milliers de locuteurs) | 14,75 | 1,25 | 2,62 |
+| Phrases proches qui déclenchent | 38/133 | 5/133 | 5/133 |
+| Cible 0,5 / h | non | non | non |
 
-Lire avec la réserve que les rapports eux-mêmes mettent en tête : **aucune vraie
-voix du mot** n'est dans l'entraînement ni dans la mesure (le taux « entendu » est
-optimiste), **aucune ambiance de maison** ni micro réel (les vraies fausses
-détections seront probablement plus nombreuses), et les voix sont celles de la
-France (Piper), pas du français québécois. Un modèle d'éveil entraîné ainsi
-rate des voix réelles que celui entraîné avec de vraies prises attrape :
-teste-le chez toi et garde l'ancien réglage sous la main. La cible de l'essai 2
-est tenue sur de la parole lue et des bruits, pas sur ta maison.
+L'essai 2 a peu de fausses détections surtout parce qu'il ne réagit presque
+plus. Il reste à comprendre pourquoi la recette libre entend si mal son mot.
 
-Le premier rapport dit « pas assez d'heures pour prouver la cible » alors que la
-cible n'était pas tenue (2,00 > 0,5) : corrigé depuis dans `rapport_public_md`.
+### Correction du 2026-12-23
+
+Ce README annonçait 88 % de voix entendues et une cible tenue à l'essai 2.
+C'était faux, pour deux raisons, corrigées et testées depuis
+(`entraineur/test_evaluation.py`) :
+
+- le rapport imprimait le taux de **ratés** sous le titre « entendues » ;
+- l'évaluation lissait les sorties du modèle deux fois, alors que l'appareil ne
+  le fait qu'une : les fausses détections étaient sous-comptées.
+
+Même corrigés, ces chiffres sont optimistes : **aucune vraie voix du mot** n'est
+dans l'entraînement ni dans la mesure, **aucune ambiance de maison** ni micro
+réel, et les voix sont celles de la France (Piper), pas du français québécois.
 
 ## Licence
 
