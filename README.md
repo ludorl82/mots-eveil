@@ -14,10 +14,14 @@ surtout ce qui ne l'est pas**.
 
 1. **Préchargement** (une fois, dans `EVEIL_CACHE`) : échos de pièce, parole
    française lue, bruits et musique libres.
-2. **Synthèse** de la phrase (plusieurs graphies, vitesses et bruits) avec les
-   voix libres de [Piper](https://github.com/OHF-Voice/piper1-gpl), plus des
-   phrases « qui ne sont pas le mot » dites par les mêmes voix, pour que le
-   modèle n'apprenne pas « la voix de synthèse » au lieu du mot.
+2. **Synthèse** de la phrase (plusieurs graphies et prises) par
+   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), qui imite 37 voix
+   françaises libres à partir d'un court extrait de chacune, et par une voix de
+   [Piper](https://github.com/OHF-Voice/piper1-gpl) ; plus des phrases « qui ne
+   sont pas le mot » dites par les mêmes voix, pour que le modèle n'apprenne
+   pas « la voix de synthèse » au lieu du mot. Une prise où le mot dure trop
+   longtemps est écartée et comptée dans le rapport. Sur un processeur, sans
+   carte, compter 10 secondes par clip : une nuit pour un mot neuf.
 3. **Spectrogrammes** microWakeWord avec bruit et écho.
 4. **Entraînement** sur une carte NVIDIA (2 variantes, la meilleure sur la
    *sélection* est livrée, jamais jugée sur le test).
@@ -66,8 +70,10 @@ dossiers, et `entraineur/test_public.py` (CI `garde`).
 | Source | Rôle | Licence |
 |---|---|---|
 | [MUSAN](https://www.openslr.org/17/) (`noise`, `music`) | bruits et musique de fond | CC BY 4.0 |
-| [Piper](https://github.com/OHF-Voice/piper1-gpl) voix `fr_FR-mls-medium` (125 locuteurs) | voix de synthèse | CC BY 4.0 (données MLS) ; Piper lui-même : GPL-3.0 (outil lancé dans un venv à part, pas le modèle) |
-| Piper voix `fr_FR-siwis-medium` (1 locuteur) | voix de synthèse | CC BY 4.0 (données SIWIS) |
+| [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) 0.6B | moteur de synthèse qui imite une voix | Apache 2.0 (modèle et code ; outil lancé dans un venv à part) |
+| [CML-TTS](https://huggingface.co/datasets/ylacombe/cml-tts) français, extraits publiés par [Kyutai](https://huggingface.co/kyutai/tts-voices) | 35 voix imitées (lecteurs de LibriVox) | CC BY 4.0 |
+| [Catalogue de voix de Trelis](https://huggingface.co/Trelis/streaming-text-to-speech-1) | 2 voix imitées : français du Québec et de France | Apache 2.0 |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) voix `fr_FR-siwis-medium` (1 locuteur) | voix de synthèse | CC BY 4.0 (données SIWIS) ; Piper lui-même : GPL-3.0 (outil lancé dans un venv à part, pas le modèle) |
 | [Multilingual LibriSpeech](https://huggingface.co/datasets/facebook/multilingual_librispeech) français | parole française lue (apprentissage et mesure) | CC BY 4.0 |
 | [Mozilla Common Voice 17](https://commonvoice.mozilla.org/) français (miroir Hugging Face) | parole de milliers de locuteurs, dont québécois | CC0 1.0 |
 | [FLEURS](https://huggingface.co/datasets/google/fleurs) `fr_fr` | parole française lue | CC BY 4.0 |
@@ -77,6 +83,10 @@ dossiers, et `entraineur/test_public.py` (CI `garde`).
 Encore à vérifier : la licence des échos MIT, et le fait que la partie `music`
 de MUSAN ne mélange pas des licences incompatibles. Ce dépôt ne contient aucun
 fichier de ces jeux : il les télécharge à l'exécution depuis leur source.
+
+**Les voix imitées** sont seulement des voix publiées pour servir à la synthèse,
+sous licence libre, téléchargées à une révision fixée. N'y ajoutez jamais la
+voix de quelqu'un sans son accord.
 
 ## Données écartées, et pourquoi
 
@@ -116,7 +126,13 @@ Ce qu'on en retient :
   voix Google, qui restent une option, et il dépasse la cible.
 - **L'essai 1 réagit à presque tout** : près d'une phrase proche sur deux.
 
-Il reste à trouver des voix françaises libres qui disent bien un mot court.
+### Depuis ces essais : Qwen3-TTS remplace Piper `mls` (2026-12-25)
+
+Qwen3-TTS dit « Hé Cumulus » en 1,0 s en médiane, dans des voix différentes.
+Sur 40 clips d'essai (8 voix, 5 graphies), le modèle de l'essai 3, qui n'a
+jamais entendu ces voix, en entend 33 ; une voix sur les huit n'est jamais
+entendue. **Aucun modèle n'a encore été entraîné avec ces voix** : le tableau
+ci-dessus reste celui de l'ancienne recette.
 
 ### Corrections du 2026-12-23 et du 2026-12-24
 
@@ -134,12 +150,12 @@ Ce README a annoncé 88 % de voix entendues et une cible tenue à l'essai 2, pui
 
 Même corrigés, ces chiffres sont optimistes : **aucune vraie voix du mot** n'est
 dans l'entraînement ni dans la mesure, **aucune ambiance de maison** ni micro
-réel, et les voix libres sont celles de la France (Piper), pas du français
-québécois.
+réel, et une seule des voix libres est québécoise.
 
 ## Licence
 
 Le code est sous licence **MIT** (fichier [`LICENSE`](LICENSE)). Les données et
 les voix gardent leurs propres licences (tableau ci-dessus), et un modèle produit
-en hérite : le rapport de chaque entraînement les liste. Piper (GPL-3.0) est un
-outil lancé dans un venv à part, pas lié au code de ce dépôt.
+en hérite : le rapport de chaque entraînement les liste. Piper (GPL-3.0) et
+Qwen3-TTS (Apache 2.0) sont des outils lancés chacun dans un venv à part, pas
+liés au code de ce dépôt.

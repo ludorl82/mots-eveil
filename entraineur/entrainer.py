@@ -1,5 +1,5 @@
 """Entraîneur de mots d'éveil libres : n'importe quel mot, à partir de voix de
-synthèse libres (Piper) et de données libres seulement.
+synthèse libres (Qwen3-TTS, Piper) et de données libres seulement.
 Sortie : un modèle microWakeWord (le moteur des Voice PE d'ESPHome), son
 manifeste, le bout de YAML ESPHome et un rapport qui dit, chiffres à l'appui,
 ce qui est mesuré et surtout ce qui ne l'est PAS.
@@ -9,8 +9,10 @@ Le déroulement, pour chaque mot (mots/<mot>/fiche.json, ou EVEIL_MOT) :
   1. préchargement, une fois pour toutes, dans le cache (EVEIL_CACHE) :
      échos de pièce (MIT), parole française lue (MLS, Common Voice, FLEURS),
      bruits et musique libres (MUSAN, DEMAND) ;
-  2. synthèse libre (Piper : voix mls et siwis), plusieurs graphies, vitesses
-     et bruits ; mise en cache. Les voix Google fr-CA ne servent qu'en OPTION ;
+  2. synthèse libre : Qwen3-TTS, qui imite une quarantaine de voix françaises
+     libres à partir d'un court extrait de chacune, et la voix siwis de Piper ;
+     plusieurs graphies et prises ; mise en cache. Les voix Google fr-CA ne
+     servent qu'en OPTION ;
   3. caractéristiques : spectrogrammes microWakeWord, avec bruit et écho ;
   4. entraînement sur UNE carte graphique (ou le processeur, très lent) ;
   5. évaluation par pymicro-wakeword sur le son brut, comme sur l'appareil :
@@ -83,9 +85,26 @@ HFM = "https://huggingface.co"
 PIPER_VERSION = "1.8.0"
 PIPER_VOIX = {
     # nom : (url du modèle, locuteurs, licence des données)
-    "mls": (f"{HFM}/rhasspy/piper-voices/resolve/main/fr/fr_FR/mls/medium/fr_FR-mls-medium.onnx", 125, "CC BY 4.0 (MLS)"),
+    # La voix mls (125 locuteurs) a été retirée le 2026-12-25 : elle met 2,2 s
+    # (médiane) à dire un mot de 0,8 s, et un modèle entraîné sur elle
+    # n'entend pas les autres voix.
     "siwis": (f"{HFM}/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx", 1, "CC BY 4.0 (SIWIS)"),
 }
+# Qwen3-TTS (Apache 2.0) imite une voix à partir d'un extrait de quelques
+# secondes. Les extraits sont des voix PUBLIÉES pour cet usage, sous licence
+# libre : jamais une voix prise ailleurs sans l'accord de la personne.
+QWEN_PAQUET = "qwen-tts==0.1.1"
+QWEN_MODELE = ("Qwen/Qwen3-TTS-12Hz-0.6B-Base", "5d83992436eae1d760afd27aff78a71d676296fc")
+# Extraits avec leur texte (catalogue de Trelis, Apache 2.0) : le français du Québec et de France.
+QWEN_VOIX_TRELIS = ("Trelis/streaming-text-to-speech-1", "f5d1e571fd47726334678b5ac856e8992f6d8ed1", ("fr-ca-male", "fr-fr-female"))
+# 35 lecteurs français de CML-TTS (CC BY 4.0), extraits nettoyés publiés par Kyutai, sans texte.
+QWEN_VOIX_CML = ("kyutai/tts-voices", "323332d33f997de8394f24a193e1a76df720e01a", "cml-tts/fr")
+QWEN_PRISES = 8            # prises par graphie et par voix : le tirage change l'intonation
+QWEN_GENERIQUES = 30       # phrases génériques par voix, tirées de la liste par empreinte
+# Un mot dit trop lentement n'est pas le mot : au-delà, la prise est écartée.
+DUREE_MAX_PAR_LETTRE_S = 0.2
+DUREE_MAX_PLANCHER_S = 1.2
+
 SOURCES_LIBRES = {
     "rir": (SOURCES["rir"][0], "CC BY 4.0 selon une source secondaire non vérifiée ; la fiche Hugging Face dit « unknown » et la page du MIT n'en dit rien : À CONFIRMER", "échos de pièce"),
     "mls_fr": SOURCES["mls_fr"],
@@ -93,7 +112,9 @@ SOURCES_LIBRES = {
     "demand": ("https://zenodo.org/records/1227121", "CC BY 4.0 (DEMAND, Zenodo 1227121)", "bruits de pièces et d'extérieur, 16 kHz"),
     "common_voice_fr": (f"{HFM}/datasets/fsicoli/common_voice_17_0", "CC0 1.0 (Mozilla Common Voice 17, miroir Hugging Face)", "parole française de milliers de locuteurs, dont québécois"),
     "fleurs_fr": (f"{HFM}/datasets/google/fleurs", "CC BY 4.0 (FLEURS, fr_fr)", "parole française lue"),
-    "piper_mls": (PIPER_VOIX["mls"][0], PIPER_VOIX["mls"][2] + " ; Piper : GPL-3.0 (outil, pas le modèle)", "voix de synthèse libres (125 locuteurs)"),
+    "qwen3_tts": (f"{HFM}/{QWEN_MODELE[0]}", "Apache 2.0 (modèle et code)", "moteur de synthèse qui imite les voix ci-dessous"),
+    "voix_cml_tts": (f"{HFM}/{QWEN_VOIX_CML[0]}", "CC BY 4.0 (CML-TTS, lecteurs de LibriVox ; extraits choisis et nettoyés par Kyutai)", "35 voix françaises imitées"),
+    "voix_trelis": (f"{HFM}/{QWEN_VOIX_TRELIS[0]}", "Apache 2.0 (catalogue de voix de Trelis)", "2 voix imitées : français du Québec et de France"),
     "piper_siwis": (PIPER_VOIX["siwis"][0], PIPER_VOIX["siwis"][2] + " ; Piper : GPL-3.0 (outil, pas le modèle)", "voix de synthèse libre (1 locuteur)"),
 }
 
@@ -549,6 +570,25 @@ for t in travaux:
 '''
 
 
+def duree_du_mot(son):
+    """Secondes entre le premier et le dernier son fort (5 % du plus fort)."""
+    if not len(son):
+        return 0.0
+    n = TAUX // 50
+    env = np.sqrt(np.convolve(son.astype(np.float64) ** 2, np.ones(n) / n, mode="same"))
+    if env.max() <= 0:
+        return 0.0
+    fort = np.flatnonzero(env > 0.05 * env.max())
+    return float(fort[-1] - fort[0]) / TAUX
+
+
+def mot_trop_long(son, texte):
+    """Une voix de synthèse qui bafouille allonge le mot : « Hé Cumulus » en
+    plus de 1,8 s n'apprend rien de bon au modèle."""
+    lettres = sum(1 for c in texte if c.isalpha())
+    return duree_du_mot(son) > max(DUREE_MAX_PLANCHER_S, DUREE_MAX_PAR_LETTRE_S * lettres)
+
+
 def python_piper():
     """Un venv à part (piper-tts tire onnxruntime et sa propre pile) : on ne
     touche pas à celui de l'entraînement."""
@@ -563,14 +603,14 @@ def python_piper():
 
 
 def synthese_piper(fiche, essai=False):
-    """Voix libres : mls (125 locuteurs) et siwis. Pas de hauteur (Piper n'en
+    """La voix libre siwis de Piper. Pas de hauteur (Piper n'en
     a pas) : trois vitesses, et un peu de variation de bruit. Mise en cache
     comme la synthèse Google."""
     py = python_piper()
     textes = formes(fiche["phrase"], fiche.get("variantes", []))
     proches = fiche.get("negatifs_proches", [])
     generiques = phrases_generiques(fiche) if not essai else phrases_generiques(fiche)[:10]
-    pos, neg, gen, caracteres, nb_voix, familles = [], [], [], 0, 0, {}
+    pos, neg, gen, caracteres, nb_voix, familles, ecartes = [], [], [], 0, 0, {}, 0
     for nom, (url, n_loc, _) in PIPER_VOIX.items():
         modele = telecharger(url, CACHE / "synthese" / "piper" / Path(url).name)
         telecharger(url + ".json", CACHE / "synthese" / "piper" / (Path(url).name + ".json"))
@@ -590,9 +630,6 @@ def synthese_piper(fiche, essai=False):
         for texte, loc, longueur, bruit, positif in travaux:
             cible = CACHE / "synthese" / "clips" / f"{empreinte(f'piper-{nom}|{loc}|{texte}|{longueur}|{bruit}', 20)}.wav"
             caracteres += len(texte)
-            (gen if positif is None else pos if positif else neg).append(cible)
-            if positif:
-                familles.setdefault(f"piper {nom}", []).append(cible)
             if not cible.exists():
                 a_faire.append({"texte": texte, "locuteur": loc, "longueur": longueur, "bruit": bruit,
                                 "sortie": str(cible) + ".piper.wav", "cible": str(cible)})
@@ -610,17 +647,160 @@ def synthese_piper(fiche, essai=False):
                 ecrire_wav(t["cible"], lire_audio(brut))
                 brut.unlink()
             spec.unlink(missing_ok=True)
-    log.info("synthèse libre : %d voix, %d positifs, %d négatifs proches, %d négatifs génériques",
+        for texte, loc, longueur, bruit, positif in travaux:
+            cible = CACHE / "synthese" / "clips" / f"{empreinte(f'piper-{nom}|{loc}|{texte}|{longueur}|{bruit}', 20)}.wav"
+            if positif and mot_trop_long(lire_audio(cible), texte):
+                ecartes += 1
+                continue
+            (gen if positif is None else pos if positif else neg).append(cible)
+            if positif:
+                familles.setdefault(f"piper {nom}", []).append(cible)
+    log.info("synthèse Piper : %d voix, %d positifs, %d négatifs proches, %d négatifs génériques",
              nb_voix, len(pos), len(neg), len(gen))
     return {"positif": sorted(set(pos)), "negatif": sorted(set(neg)), "generiques": sorted(set(gen)), "voix": nb_voix,
-            "caracteres": caracteres, "moteur": "piper", "familles": {k: sorted(set(v)) for k, v in familles.items()}}
+            "caracteres": caracteres, "moteur": "piper", "familles": {k: sorted(set(v)) for k, v in familles.items()},
+            "ecartes": ecartes}
+
+
+# --- 2 ter. Synthèse libre (Qwen3-TTS) ---------------------------------------------
+
+ASSISTANT_QWEN = r'''
+import json, os, sys
+import soundfile as sf, torch
+from huggingface_hub import snapshot_download
+from qwen_tts import Qwen3TTSModel
+depot, revision, dossier, travaux = sys.argv[1], sys.argv[2], sys.argv[3], json.load(open(sys.argv[4], encoding="utf-8"))
+torch.set_num_threads(int(os.environ.get("EVEIL_QWEN_FILS", "0")) or torch.get_num_threads())
+if not os.path.exists(dossier + "/revision"):
+    snapshot_download(depot, revision=revision, local_dir=dossier)
+    open(dossier + "/revision", "w").write(revision)
+carte = torch.cuda.is_available()
+net = Qwen3TTSModel.from_pretrained(dossier, device_map="cuda:0" if carte else "cpu", dtype=torch.bfloat16 if carte else torch.float32)
+voix = {}
+for n, t in enumerate(travaux):
+    cle = t["extrait"]
+    if cle not in voix:
+        voix[cle] = net.create_voice_clone_prompt(ref_audio=cle, ref_text=t["dit"], x_vector_only_mode=not t["dit"])
+    torch.manual_seed(t["graine"])
+    with torch.inference_mode():
+        sons, taux = net.generate_voice_clone(text=t["texte"], language="French", voice_clone_prompt=voix[cle],
+                                              max_new_tokens=min(160, 24 + 3 * len(t["texte"])))
+    sf.write(t["sortie"], sons[0], taux)
+    if n % 50 == 0:
+        print(f"qwen {n}/{len(travaux)}", flush=True)
+'''
+
+
+def python_qwen():
+    """Un venv à part, comme Piper : qwen-tts tire PyTorch et sa propre version
+    de transformers. PyTorch pour processeur par défaut (EVEIL_QWEN_TORCH
+    donne un autre index de paquets, pour une carte)."""
+    venv = CACHE / f"venv-qwen-{empreinte(QWEN_PAQUET + os.environ.get('EVEIL_QWEN_TORCH', ''), 8)}"
+    if not (venv / "bin" / "python").exists():
+        tmp = Path(str(venv) + ".tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        subprocess.run([sys.executable, "-m", "venv", str(tmp)], check=True)
+        index = os.environ.get("EVEIL_QWEN_TORCH", "https://download.pytorch.org/whl/cpu")
+        subprocess.run([str(tmp / "bin" / "pip"), "install", "--quiet", "--no-cache-dir", "--extra-index-url", index,
+                        QWEN_PAQUET, "torch", "torchaudio"], check=True)
+        os.replace(tmp, venv)
+    return venv / "bin" / "python"
+
+
+def voix_qwen(essai=False):
+    """[(nom, famille, extrait, texte de l'extrait ou "")] : les voix à imiter,
+    téléchargées à des révisions fixées."""
+    dossier = CACHE / "synthese" / "voix-qwen"
+    voix = []
+    depot, rev, noms = QWEN_VOIX_TRELIS
+    catalogue = telecharger(f"{HFM}/{depot}/resolve/{rev}/voices/catalog.json", dossier / f"trelis-{rev[:8]}.json")
+    for v in lire_json(catalogue)["voices"]:
+        if v["id"] in noms:
+            extrait = telecharger(f"{HFM}/{depot}/resolve/{rev}/{v['file']}", dossier / f"trelis-{v['id']}{Path(v['file']).suffix}")
+            voix.append((f"trelis-{v['id']}", "qwen3 " + v["id"][:5], extrait, v["ref_text"]))
+    depot, rev, chemin = QWEN_VOIX_CML
+    liste = telecharger(f"{HFM}/api/models/{depot}/tree/{rev}/{chemin}?limit=1000", dossier / f"cml-{rev[:8]}.json")
+    for f in sorted(x["path"] for x in lire_json(liste) if x["path"].endswith("_enhanced.wav")):
+        nom = "cml-" + Path(f).name.split("_")[0]
+        voix.append((nom, "qwen3 cml-tts", telecharger(f"{HFM}/{depot}/resolve/{rev}/{f}", dossier / f"{nom}.wav"), ""))
+    return voix[:5] if essai else voix
+
+
+def travaux_qwen(fiche, voix, essai=False):
+    """[(texte, nom de la voix, prise, sorte)] : sorte True = le mot, False =
+    une phrase proche, None = une phrase générique. Chaque voix dit toutes les
+    graphies du mot, QWEN_PRISES fois, toutes les phrases proches, et
+    QWEN_GENERIQUES phrases génériques à elle (tirées par empreinte : d'une
+    voix à l'autre la liste entière est couverte)."""
+    textes = formes(fiche["phrase"], fiche.get("variantes", []))
+    generiques = phrases_generiques(fiche)
+    travaux = []
+    for nom, *_ in voix:
+        for texte in textes:
+            travaux += [(texte, nom, prise, True) for prise in range(1 if essai else QWEN_PRISES)]
+        travaux += [(texte, nom, 0, False) for texte in fiche.get("negatifs_proches", [])]
+        a_elle = sorted(generiques, key=lambda g: empreinte(f"{nom}|{g}"))[:3 if essai else QWEN_GENERIQUES]
+        travaux += [(texte, nom, 0, None) for texte in a_elle]
+    return travaux
+
+
+def synthese_qwen(fiche, essai=False):
+    """Les voix imitées par Qwen3-TTS. Une prise dont le mot dure trop
+    longtemps est écartée et comptée."""
+    voix = {nom: (famille, extrait, dit) for nom, famille, extrait, dit in voix_qwen(essai)}
+    pos, neg, gen, caracteres, familles, ecartes, a_faire = [], [], [], 0, {}, 0, []
+    travaux = travaux_qwen(fiche, [(n, *v) for n, v in voix.items()], essai)
+    clips = CACHE / "synthese" / "clips"
+    clips.mkdir(parents=True, exist_ok=True)
+    cible_de = lambda texte, nom, prise: clips / f"{empreinte(f'qwen3-{QWEN_MODELE[1][:8]}|{nom}|{texte}|{prise}', 20)}.wav"
+    for texte, nom, prise, sorte in travaux:
+        cible = cible_de(texte, nom, prise)
+        caracteres += len(texte)
+        if not cible.exists():
+            a_faire.append({"texte": texte, "extrait": str(voix[nom][1]), "dit": voix[nom][2],
+                            "graine": int(empreinte(f"{nom}|{texte}|{prise}", 8), 16), "sortie": str(cible) + ".qwen.wav",
+                            "cible": str(cible)})
+    if a_faire:
+        spec = CACHE / "synthese" / "travaux-qwen.json"
+        ecrire_json(spec, a_faire)
+        assistant = CACHE / "synthese" / "assistant_qwen.py"
+        assistant.write_text(ASSISTANT_QWEN, encoding="utf-8")
+        log.info("qwen3-tts : %d clips à synthétiser (environ 10 s chacun sur un processeur)", len(a_faire))
+        subprocess.run([str(python_qwen()), str(assistant), *QWEN_MODELE, str(CACHE / "synthese" / "qwen-modele"), str(spec)], check=True)
+        for t in a_faire:
+            brut = Path(t["sortie"])
+            ecrire_wav(t["cible"], lire_audio(brut))
+            brut.unlink()
+        spec.unlink(missing_ok=True)
+    for texte, nom, prise, sorte in travaux:
+        cible = cible_de(texte, nom, prise)
+        if sorte and mot_trop_long(lire_audio(cible), texte):
+            ecartes += 1
+            continue
+        (gen if sorte is None else pos if sorte else neg).append(cible)
+        if sorte:
+            familles.setdefault(voix[nom][0], []).append(cible)
+    log.info("synthèse Qwen3-TTS : %d voix, %d positifs (%d écartés, trop longs), %d négatifs proches, %d négatifs génériques",
+             len(voix), len(pos), ecartes, len(neg), len(gen))
+    return {"positif": sorted(set(pos)), "negatif": sorted(set(neg)), "generiques": sorted(set(gen)), "voix": len(voix),
+            "caracteres": caracteres, "moteur": "qwen3", "familles": {k: sorted(set(v)) for k, v in familles.items()},
+            "ecartes": ecartes}
+
+
+def fusionner_syntheses(*syntheses):
+    """Plusieurs moteurs, une seule synthèse."""
+    union = lambda cle: sorted(set(p for s_ in syntheses for p in s_.get(cle, [])))
+    return {"positif": union("positif"), "negatif": union("negatif"), "generiques": union("generiques"),
+            "voix": sum(s_["voix"] for s_ in syntheses), "caracteres": sum(s_["caracteres"] for s_ in syntheses),
+            "moteur": "+".join(s_["moteur"] for s_ in syntheses), "ecartes": sum(s_.get("ecartes", 0) for s_ in syntheses),
+            "familles": {k: v for s_ in syntheses for k, v in s_.get("familles", {}).items()}}
 
 
 def synthese_publique(fiche, essai=False):
     """Voix libres toujours ; les voix Google seulement en OPTION (clé présente
     ET EVEIL_PUBLIC_GOOGLE=1) : leurs conditions ne sont pas tranchées pour un
     modèle distribué."""
-    libre = synthese_piper(fiche, essai)
+    libre = fusionner_syntheses(synthese_qwen(fiche, essai), synthese_piper(fiche, essai))
     if not (GOOGLE_CLE and os.environ.get("EVEIL_PUBLIC_GOOGLE") == "1"):
         return libre
     g = synthese_google(fiche, essai)
@@ -631,7 +811,8 @@ def synthese_publique(fiche, essai=False):
             "negatif": sorted(set(libre["negatif"]) | set(g["negatif"])),
             "generiques": sorted(set(libre["generiques"]) | set(gg["negatif"])),
             "voix": libre["voix"] + g["voix"], "caracteres": libre["caracteres"] + g["caracteres"] + gg["caracteres"],
-            "moteur": "piper+google", "familles": {**libre.get("familles", {}), **g.get("familles", {})}}
+            "moteur": libre["moteur"] + "+google", "ecartes": libre.get("ecartes", 0),
+            "familles": {**libre.get("familles", {}), **g.get("familles", {})}}
 
 
 
@@ -1180,8 +1361,8 @@ def rapport_public_md(mot, fiche, version, synth, comptes, seuils, neuf, heures_
         "optimiste.",
         "- Aucune ambiance de maison (télé, repas, enfants) ni ton micro : les fausses détections réelles seront "
         "probablement plus nombreuses que ci-dessus.",
-        "- Voix françaises de France (Piper mls / siwis), pas du français québécois : l'accent n'est pas couvert "
-        "sauf si l'option Google fr-CA a été activée (voir les sources).",
+        "- Voix de synthèse presque toutes de France : une seule voix imitée est québécoise, sauf si l'option "
+        "Google fr-CA a été activée (voir les sources).",
         "",
         "## Variantes essayées",
         "",
@@ -1195,7 +1376,8 @@ def rapport_public_md(mot, fiche, version, synth, comptes, seuils, neuf, heures_
         "## Ce qui a servi",
         "",
         f"- Synthèse : moteur {synth.get('moteur', '?')}, {synth['voix']} voix, {len(synth['positif'])} prises du mot, "
-        f"{len(synth['negatif'])} phrases proches.",
+        f"{len(synth['negatif'])} phrases proches."
+        + (f" {synth['ecartes']} prises écartées : le mot y durait trop longtemps." if synth.get("ecartes") else ""),
         "- Aucune vraie prise, aucune ambiance de la maison, aucun réveil d'appareil.",
         f"- Spectrogrammes : {json.dumps(comptes, ensure_ascii=False)}",
         f"- Heures-GPU : {heures_gpu:.2f}",
