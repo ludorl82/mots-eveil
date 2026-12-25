@@ -90,34 +90,52 @@ fichier de ces jeux : il les télécharge à l'exécution depuis leur source.
 
 ## Ce que les essais ont donné
 
-**Aucun des trois modèles d'essai n'est utilisable.** Trois essais sur le même
-mot « Hé Cumulus », remesurés le 2026-12-23 avec l'évaluation corrigée, tous
-sur le même jeu de test (31 h de son long, 300 prises de synthèse Piper) :
+**Aucun des trois modèles d'essai n'est utilisable tel quel.** Trois essais sur
+le même mot « Hé Cumulus », remesurés le 2026-12-24 avec l'évaluation corrigée,
+sur le même jeu de test : 31 h de son long, et jusqu'à 300 prises gardées de
+côté par famille de voix.
 
 | | Essai 1 | Essai 2 (plus de négatifs libres) | Essai 3 (essai 2 + Google fr-CA) |
 |---|---|---|---|
-| Voix de synthèse gardées de côté, entendues | 51 % | **17 %** | 21 % |
+| Entendues, voix Piper `mls` (300) | 87 % | 45 % | 46 % |
+| Entendues, voix Piper `siwis` (30) | 97 % | 17 % | 100 % |
+| Entendues, voix Google fr-CA (300) | 34 % | **0 %** | 99 % |
 | Fausses détections / h (son long libre) | 7,77 | 0,71 | 1,45 |
 | dont Common Voice (milliers de locuteurs) | 14,75 | 1,25 | 2,62 |
-| Phrases proches qui déclenchent | 38/133 | 5/133 | 5/133 |
+| Phrases proches qui déclenchent | 84/192 | 11/192 | 18/192 |
 | Cible 0,5 / h | non | non | non |
 
-L'essai 2 a peu de fausses détections surtout parce qu'il ne réagit presque
-plus. Il reste à comprendre pourquoi la recette libre entend si mal son mot.
+Ce qu'on en retient :
 
-### Correction du 2026-12-23
+- **La voix Piper `mls` dit mal un texte court.** « Hé Cumulus » y dure 2,2 s en
+  médiane, contre 0,8 s pour `siwis` et pour les voix Google, et la durée varie
+  de 1,4 s chez un même locuteur. Elle fournit 5 700 des 5 760 exemples du mot
+  de la recette libre. L'essai 2, entraîné sur elle seule, n'entend aucune des
+  voix Google : il a appris cette voix, pas le mot.
+- **L'essai 3 entend presque toutes les voix propres**, mais il a besoin des
+  voix Google, qui restent une option, et il dépasse la cible.
+- **L'essai 1 réagit à presque tout** : près d'une phrase proche sur deux.
 
-Ce README annonçait 88 % de voix entendues et une cible tenue à l'essai 2.
-C'était faux, pour deux raisons, corrigées et testées depuis
+Il reste à trouver des voix françaises libres qui disent bien un mot court.
+
+### Corrections du 2026-12-23 et du 2026-12-24
+
+Ce README a annoncé 88 % de voix entendues et une cible tenue à l'essai 2, puis
+17 %. Les deux étaient faux, pour trois raisons, corrigées et testées depuis
 (`entraineur/test_evaluation.py`) :
 
 - le rapport imprimait le taux de **ratés** sous le titre « entendues » ;
 - l'évaluation lissait les sorties du modèle deux fois, alors que l'appareil ne
-  le fait qu'une : les fausses détections étaient sous-comptées.
+  le fait qu'une : les fausses détections étaient sous-comptées ;
+- un clip était mesuré sans rien après lui. Le modèle répond de 0,1 à 0,3 s
+  après la fin du mot, et le clip finit avant : un mot entendu passait pour
+  raté. La mesure ajoute maintenant une seconde de silence, et donne une ligne
+  par famille de voix plutôt qu'un total qui les confond.
 
 Même corrigés, ces chiffres sont optimistes : **aucune vraie voix du mot** n'est
 dans l'entraînement ni dans la mesure, **aucune ambiance de maison** ni micro
-réel, et les voix sont celles de la France (Piper), pas du français québécois.
+réel, et les voix libres sont celles de la France (Piper), pas du français
+québécois.
 
 ## Licence
 

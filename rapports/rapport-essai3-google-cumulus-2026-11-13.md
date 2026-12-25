@@ -1,8 +1,8 @@
 # Hé Cumulus — modèle de mot d'éveil, entraînement 20261113-0230
 
-> **Corrigé le 2026-12-23.** L'évaluation d'origine lissait le son deux fois. Remesuré comme l'appareil, sur un jeu
-> de test commun aux trois essais : 21 % des voix entendues, 1,45 fausses détections par heure, 5/133 phrases proches.
-> **Modèle inutilisable.** Le reste de ce rapport garde les chiffres d'origine.
+> **Corrigé le 2026-12-24.** L'évaluation d'origine lissait le son deux fois et coupait chaque clip avant la
+> réponse du modèle. Remesuré comme l'appareil : 46 % des voix Piper `mls` entendues, 99 % des voix Google, 1,45 fausse détection par heure, 18/192 phrases proches.
+> **Modèle inutilisable.** Le reste de ce rapport garde les chiffres d'origine. Voir le README.
 
 **Lis ceci d'abord.** Ce modèle a été entraîné **uniquement sur des voix de synthèse** et des données libres, sans une seule vraie voix humaine disant le mot. Les chiffres ci-dessous ne disent donc PAS comment il se comporte avec ta voix, ta pièce et ton micro : teste-le chez toi, et garde l'ancien réglage sous la main.
 
