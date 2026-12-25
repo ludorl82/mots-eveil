@@ -54,6 +54,11 @@ CACHE = Path(os.environ.get("EVEIL_CACHE", "/cache"))
 GOOGLE_CLE = os.environ.get("EVEIL_GOOGLE_CLE", "").strip()
 TAUX = 16000
 FENETRE_ARRET_S = 1.0  # après une détection, l'appareil se tait (réfractaire)
+# Un clip de synthèse finit ~0,15 s après le mot, mais le modèle répond 0,1 à
+# 0,3 s après la fin du mot et il faut N sorties de suite : mesuré sans rien
+# après, un mot bien entendu passait pour raté (2026-12-24). Sur l'appareil,
+# le micro continue : on ajoute ce silence après chaque clip court.
+SILENCE_APRES_S = 1.0
 
 HF = "https://huggingface.co/datasets"
 SOURCES = {
@@ -526,7 +531,8 @@ def synthese_google(fiche, essai=False):
             if c:
                 neg.append(c)
     log.info("synthèse Google : %d voix, %d positifs, %d négatifs proches", len(voix), len(pos), len(neg))
-    return {"positif": sorted(set(pos)), "negatif": sorted(set(neg)), "voix": len(voix), "caracteres": caracteres}
+    return {"positif": sorted(set(pos)), "negatif": sorted(set(neg)), "voix": len(voix), "caracteres": caracteres,
+            "familles": {"google": sorted(set(pos))}}
 
 
 # --- 2 bis. Synthèse libre (Piper) -------------------------------------------------
@@ -564,7 +570,7 @@ def synthese_piper(fiche, essai=False):
     textes = formes(fiche["phrase"], fiche.get("variantes", []))
     proches = fiche.get("negatifs_proches", [])
     generiques = phrases_generiques(fiche) if not essai else phrases_generiques(fiche)[:10]
-    pos, neg, gen, caracteres, nb_voix = [], [], [], 0, 0
+    pos, neg, gen, caracteres, nb_voix, familles = [], [], [], 0, 0, {}
     for nom, (url, n_loc, _) in PIPER_VOIX.items():
         modele = telecharger(url, CACHE / "synthese" / "piper" / Path(url).name)
         telecharger(url + ".json", CACHE / "synthese" / "piper" / (Path(url).name + ".json"))
@@ -585,6 +591,8 @@ def synthese_piper(fiche, essai=False):
             cible = CACHE / "synthese" / "clips" / f"{empreinte(f'piper-{nom}|{loc}|{texte}|{longueur}|{bruit}', 20)}.wav"
             caracteres += len(texte)
             (gen if positif is None else pos if positif else neg).append(cible)
+            if positif:
+                familles.setdefault(f"piper {nom}", []).append(cible)
             if not cible.exists():
                 a_faire.append({"texte": texte, "locuteur": loc, "longueur": longueur, "bruit": bruit,
                                 "sortie": str(cible) + ".piper.wav", "cible": str(cible)})
@@ -605,7 +613,7 @@ def synthese_piper(fiche, essai=False):
     log.info("synthèse libre : %d voix, %d positifs, %d négatifs proches, %d négatifs génériques",
              nb_voix, len(pos), len(neg), len(gen))
     return {"positif": sorted(set(pos)), "negatif": sorted(set(neg)), "generiques": sorted(set(gen)), "voix": nb_voix,
-            "caracteres": caracteres, "moteur": "piper"}
+            "caracteres": caracteres, "moteur": "piper", "familles": {k: sorted(set(v)) for k, v in familles.items()}}
 
 
 def synthese_publique(fiche, essai=False):
@@ -623,7 +631,7 @@ def synthese_publique(fiche, essai=False):
             "negatif": sorted(set(libre["negatif"]) | set(g["negatif"])),
             "generiques": sorted(set(libre["generiques"]) | set(gg["negatif"])),
             "voix": libre["voix"] + g["voix"], "caracteres": libre["caracteres"] + g["caracteres"] + gg["caracteres"],
-            "moteur": "piper+google"}
+            "moteur": "piper+google", "familles": {**libre.get("familles", {}), **g.get("familles", {})}}
 
 
 
@@ -939,6 +947,11 @@ class Ecouteur:
         return np.clip(np.rint(np.asarray(brut, dtype=np.float64) / echelle) + zero, 0, 255).astype(np.int32)
 
 
+def avec_silence(son):
+    """Le clip, suivi du silence qui laisse au modèle le temps de répondre."""
+    return np.concatenate([son, np.zeros(int(SILENCE_APRES_S * TAUX), dtype=son.dtype)])
+
+
 def sommes(octets, fenetre):
     if len(octets) < fenetre:
         return np.zeros(1, dtype=np.int64)
@@ -973,11 +986,11 @@ def mesurer(json_modele, eval_, fenetres=FENETRES):
     for groupe, chemins in eval_["positifs"].items():
         sortie["positifs"][groupe] = {n: [] for n in f_}
         for p in chemins:
-            o = e.octets(lire_audio(p))
+            o = e.octets(avec_silence(lire_audio(p)))
             for n in fenetres:
                 sortie["positifs"][groupe][str(n)].append(int(sommes(o, n).max()))
     for p in eval_["proches"]:
-        o = e.octets(lire_audio(p))
+        o = e.octets(avec_silence(lire_audio(p)))
         for n in fenetres:
             sortie["proches"][str(n)].append(int(sommes(o, n).max()))
     for groupe, chemins in eval_["long"].items():
@@ -1048,8 +1061,9 @@ def meilleur_par_fenetre(m, cible):
                 cran = int(c)
                 break
         r = resumer(m, fenetre, cran)
-        reels = [1 - n / t for g, (n, t) in r["rates"].items() if g != "synthèse" and t]
-        synth = [1 - n / t for g, (n, t) in r["rates"].items() if g == "synthèse" and t]
+        reels = [1 - n / t for g, (n, t) in r["rates"].items() if not g.startswith("synthèse") and t]
+        # La moyenne des familles, pas des clips : chaque famille compte autant.
+        synth = [1 - n / t for g, (n, t) in r["rates"].items() if g.startswith("synthèse") and t]
         note = (float(np.mean(reels)) if reels else 0.0, float(np.mean(synth)) if synth else 0.0,
                 -(r["fa_h"] or 0.0), -int(fenetre))
         sortie.append({"fenetre": int(fenetre), "cran": cran, "seuil": seuil_du_cran(cran), "note": note,
@@ -1139,15 +1153,17 @@ def rapport_public_md(mot, fiche, version, synth, comptes, seuils, neuf, heures_
         "| Mesure | Résultat |",
         "|---|---|",
         f"| Fenêtre glissante / cran choisi | {seuils['fenetre']} sorties / {seuils['principal']} (seuil {seuil_du_cran(seuils['principal']):.3f}) |",
-        f"| Voix de synthèse gardées de côté, entendues | {entendus(neuf['rates']['synthèse'])} |" if "synthèse" in neuf["rates"] else "| Voix de synthèse gardées de côté | — |",
+        *([f"| Voix de synthèse gardées de côté, entendues{g[len('synthèse'):].replace(' ', ' : ', 1)} | {entendus(r)} |"
+           for g, r in sorted(neuf["rates"].items()) if g.startswith("synthèse")] or ["| Voix de synthèse gardées de côté | — |"]),
         f"| Fausses détections par heure (son long libre) | {'—' if neuf['fa_h'] is None else format(neuf['fa_h'], '.2f')} |",
         f"| Heures de son long mesurées | {seuils['heures']:.2f} h ({', '.join(f'{g} {h:.2f} h' for g, (_, h) in neuf['longs'].items())}) |",
         f"| Phrases proches qui déclenchent | {neuf['proches'][0]}/{neuf['proches'][1]} |",
         "",
     ]
-    n_rates, n_total = neuf["rates"].get("synthèse", (0, 0))
-    if n_rates * 2 > n_total:
-        lignes += [f"**Le modèle rate plus de la moitié des voix gardées de côté** ({n_rates}/{n_total}) : peu de fausses "
+    sourd = [f"{g[len('synthèse'):].strip() or 'toutes'} {n}/{t}" for g, (n, t) in sorted(neuf["rates"].items())
+             if g.startswith("synthèse") and n * 2 > t]
+    if sourd:
+        lignes += [f"**Le modèle rate plus de la moitié des voix gardées de côté** ({', '.join(sourd)}) : peu de fausses "
                    "détections ne veut rien dire s'il ne réagit presque jamais. Ne pas l'installer.", ""]
     if neuf["fa_h"] is not None and neuf["fa_h"] > cible:
         lignes += [f"**La cible n'est PAS tenue** : {neuf['fa_h']:.2f} fausse détection par heure, même au cran le plus "
@@ -1201,10 +1217,16 @@ def rapport_public_md(mot, fiche, version, synth, comptes, seuils, neuf, heures_
 def jeux_eval(synth, amb, essai=False):
     """La sélection (prises de synthèse de validation, 6 h de parole, fond libre
     de validation) pour choisir ; le test (prises de test, ~20 h de parole,
-    fond libre de test) pour mesurer et fixer le cran."""
+    fond libre de test) pour mesurer et fixer le cran. Jusqu'à 300 prises par
+    famille de voix."""
+    # Une ligne par famille de voix : un modèle peut entendre une famille et
+    # être sourd à une autre (celui de l'essai 2 n'entendait aucune voix
+    # Google), et un total les confond.
+    familles = {f"synthèse {k}": v for k, v in synth.get("familles", {}).items()} or {"synthèse": synth["positif"]}
+
     def jeu(partie, long):
         e = {
-            "positifs": {"synthèse": [p for p in synth["positif"] if cote(p) == partie][:300]},
+            "positifs": {k: [p for p in v if cote(p) == partie][:300] for k, v in familles.items()},
             "proches": [p for p in synth["negatif"] if cote(p) == partie],
             "long": long,
         }
