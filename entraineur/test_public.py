@@ -148,6 +148,10 @@ class Sources(unittest.TestCase):
             self.assertEqual(sum(1 for x in a_elle if x[3] is True), graphies * e.QWEN_PRISES)
             self.assertEqual(sum(1 for x in a_elle if x[3] is False), 2)
             self.assertEqual(sum(1 for x in a_elle if x[3] is None), e.QWEN_GENERIQUES)
+        # Aucun clip demandé deux fois : le deuxième ferait échouer la conversion.
+        fiche37 = dict(fiche, negatifs_proches=["Cumulus", "Hé Cumul", "Hé Romulus", "Hé plus", "Un cumulus"])
+        t37 = e.travaux_qwen(fiche37, [(f"v{i}", "", "/x.wav", "") for i in range(37)])
+        self.assertEqual(len({x[:3] for x in t37}), len(t37))
         # Le mot lui-même n'est jamais une phrase générique, et les voix ne disent pas toutes les mêmes.
         self.assertFalse([x for x in t if x[3] is None and x[0].lower() == "hé cumulus"])
         self.assertGreater(len({x[0] for x in t if x[3] is None}), e.QWEN_GENERIQUES)
