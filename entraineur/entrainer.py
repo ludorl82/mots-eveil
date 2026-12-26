@@ -733,7 +733,9 @@ def travaux_qwen(fiche, voix, essai=False):
     QWEN_GENERIQUES phrases génériques à elle (tirées par empreinte : d'une
     voix à l'autre la liste entière est couverte)."""
     textes = formes(fiche["phrase"], fiche.get("variantes", []))
-    generiques = phrases_generiques(fiche)
+    # Une phrase proche n'est pas redite comme phrase générique : même clip.
+    proches = set(fiche.get("negatifs_proches", []))
+    generiques = [g for g in phrases_generiques(fiche) if g not in proches]
     travaux = []
     for nom, *_ in voix:
         for texte in textes:
@@ -749,6 +751,7 @@ def synthese_qwen(fiche, essai=False):
     longtemps est écartée et comptée."""
     voix = {nom: (famille, extrait, dit) for nom, famille, extrait, dit in voix_qwen(essai)}
     pos, neg, gen, caracteres, familles, ecartes, a_faire = [], [], [], 0, {}, 0, []
+    deja = set()
     travaux = travaux_qwen(fiche, [(n, *v) for n, v in voix.items()], essai)
     clips = CACHE / "synthese" / "clips"
     clips.mkdir(parents=True, exist_ok=True)
@@ -756,7 +759,10 @@ def synthese_qwen(fiche, essai=False):
     for texte, nom, prise, sorte in travaux:
         cible = cible_de(texte, nom, prise)
         caracteres += len(texte)
-        if not cible.exists():
+        # Une phrase peut revenir deux fois pour une voix (une phrase proche
+        # qui est aussi dans la liste générique) : un seul clip à faire.
+        if not cible.exists() and str(cible) not in deja:
+            deja.add(str(cible))
             a_faire.append({"texte": texte, "extrait": str(voix[nom][1]), "dit": voix[nom][2],
                             "graine": int(empreinte(f"{nom}|{texte}|{prise}", 8), 16), "sortie": str(cible) + ".qwen.wav",
                             "cible": str(cible)})
