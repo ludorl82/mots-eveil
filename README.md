@@ -100,7 +100,8 @@ voix de quelqu'un sans son accord.
 
 ## Ce que les essais ont donné
 
-**Aucun des trois modèles d'essai n'est utilisable tel quel.** Trois essais sur
+**Aucun des modèles d'essai n'est utilisable tel quel**, le quatrième s'en
+approche (plus bas). Trois premiers essais sur
 le même mot « Hé Cumulus », remesurés le 2026-12-24 avec l'évaluation corrigée,
 sur le même jeu de test : 31 h de son long, et jusqu'à 300 prises gardées de
 côté par famille de voix.
@@ -126,13 +127,32 @@ Ce qu'on en retient :
   voix Google, qui restent une option, et il dépasse la cible.
 - **L'essai 1 réagit à presque tout** : près d'une phrase proche sur deux.
 
-### Depuis ces essais : Qwen3-TTS remplace Piper `mls` (2026-12-25)
+### Essai 4 : les voix de Qwen3-TTS à la place de Piper `mls` (2026-12-26)
 
-Qwen3-TTS dit « Hé Cumulus » en 1,0 s en médiane, dans des voix différentes.
-Sur 40 clips d'essai (8 voix, 5 graphies), le modèle de l'essai 3, qui n'a
-jamais entendu ces voix, en entend 33 ; une voix sur les huit n'est jamais
-entendue. **Aucun modèle n'a encore été entraîné avec ces voix** : le tableau
-ci-dessus reste celui de l'ancienne recette.
+Même mot, même recette libre que l'essai 2, mais les exemples du mot viennent
+de Qwen3-TTS (37 voix imitées) et de Piper `siwis` : 4 341 prises, dont 234
+autres ont été écartées parce que le mot y durait trop longtemps.
+
+| | Essai 2 | Essai 4 |
+|---|---|---|
+| Entendues, voix Google fr-CA, jamais entendues à l'entraînement | 0 % (sur 300) | **92 %** (2 851 sur 3 105) |
+| Entendues, voix Qwen3 gardées de côté | sans objet | 99 % (341 sur 345) |
+| Entendues, voix Piper `siwis` (30) | 17 % | 100 % |
+| Fausses détections / h (31 h de son long libre) | 0,71 | 0,55 |
+| Phrases proches qui déclenchent, voix Google | 11/192 | 27/225 |
+| Phrases proches qui déclenchent, ses propres voix | sans objet | 9/29 |
+| Cible 0,5 / h | non | non, de peu |
+
+- **Le modèle a appris le mot, plus une voix** : il entend 92 % d'une famille
+  de voix qu'il n'a jamais entendue, sans aucune voix Google à l'entraînement.
+- **La cible est manquée de peu**, et une phrase proche sur trois déclenche
+  avec ses propres voix. Ce modèle n'est pas à installer tel quel non plus.
+- Les deux colonnes ne sont pas mesurées sur les mêmes clips Google : 300 pour
+  l'essai 2, tous ceux du cache pour l'essai 4.
+
+Le rapport : [`rapports/rapport-essai4-qwen3-cumulus-2026-12-26.md`](rapports/rapport-essai4-qwen3-cumulus-2026-12-26.md).
+Synthétiser les 5 700 clips a pris une vingtaine d'heures de processeur sur
+six cœurs ; l'entraînement, 78 minutes sur une carte de 8 Go.
 
 ### Corrections du 2026-12-23 et du 2026-12-24
 
